@@ -22,7 +22,7 @@ Reads `/input/<id>/image.png` (or `MAKEFUN_INPUT_DIR`) for `i001`–`i008` and w
 
 Local grade on the kit's practice set (8 instances, 1000 points each, score = 1000 × mean):
 
-- Practice score: **711,000** (mean 711 points per instance), wall time ~30 s for the whole set, byte-identical across runs, every output pixel-exact.
+- Practice score: **711,349** (mean 711.3 points per instance), wall time ~36 s for the whole set, byte-identical across runs, every output pixel-exact.
 
 ---
 

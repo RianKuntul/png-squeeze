@@ -12,7 +12,7 @@
 // with the preceding 32 KiB as dictionary). Each candidate is weighed by
 // zlib level 6; the best few are re-encoded at level 9, memLevel 9, with the
 // default and Z_FILTERED strategies, plus a streaming variant that forces a
-// fresh deflate block every 45/90 rows (a new Huffman table where the picture
+// fresh deflate block every 24/45/90 rows (a new Huffman table where the picture
 // changes character). The smallest file wins. Fully deterministic: fixed
 // candidate order, fixed tie-breaks, no time or environment input.
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -496,7 +496,7 @@ async function encodeImage(img: Decoded): Promise<Uint8Array> {
     const cand: Candidate = { colourType, plte, trns, data, screenBytes };
     top.push(cand);
     top.sort((x, y) => x.screenBytes - y.screenBytes || x.colourType - y.colourType);
-    if (top.length > 3) top.length = 3;
+    if (top.length > 4) top.length = 4;
   };
 
   if (a.colours !== null) {
@@ -541,16 +541,27 @@ async function encodeImage(img: Decoded): Promise<Uint8Array> {
       if (best === null || bytes < best.bytes) best = { bytes, zlib: new Uint8Array(z.buffer, z.byteOffset, z.length), cand };
     }
   }
+  // memLevel 8 hashes differently and sometimes finds a better parse than
+  // memLevel 9 on this data; try it on the best two candidates as well.
+  for (const cand of top.slice(0, 2)) {
+    for (const strategy of [constants.Z_DEFAULT_STRATEGY, constants.Z_FILTERED]) {
+      const z = deflateSync(cand.data, { level: 9, memLevel: 8, strategy });
+      const bytes = fileBytes(z.length, cand.plte, cand.trns);
+      if (best === null || bytes < best.bytes) best = { bytes, zlib: new Uint8Array(z.buffer, z.byteOffset, z.length), cand };
+    }
+  }
   if (best === null) throw new Error('no candidate');
 
   // Fresh Huffman tables where the picture changes character: force a new
-  // deflate block every 45 / 90 rows. Keep it only when it actually wins.
+  // deflate block every 24 / 45 / 90 rows. Keep it only when it wins.
   try {
     const stride = width * CHANNELS[best.cand.colourType];
     for (const [every, strategy] of [
       [90, constants.Z_DEFAULT_STRATEGY],
       [45, constants.Z_DEFAULT_STRATEGY],
       [90, constants.Z_FILTERED],
+      [24, constants.Z_FILTERED],
+      [45, constants.Z_FILTERED],
     ] as Array<[number, number]>) {
       const z = await deflateFlush(best.cand.data, stride, height, every, strategy);
       const bytes = fileBytes(z.length, best.cand.plte, best.cand.trns);
